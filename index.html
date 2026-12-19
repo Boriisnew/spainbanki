@@ -185,6 +185,7 @@ body.studying{padding-block:8px 14px}
         <span class="tag" id="kind"></span>
         <div class="ru" id="qRu"></div>
         <p class="sent" id="qSent"></p>
+        <div class="sa" id="qSA" hidden></div>
         <p class="hint" id="qHint" hidden></p>
         <form id="form" class="ansrow" autocomplete="off">
           <button class="ic ghost" type="button" id="dunno" aria-label="Не знаю, показать ответ">?</button>
@@ -529,6 +530,11 @@ function startSession(onlyNew){
   if (!queue.length) { render(); return; }
   show("study"); ask();
 }
+function fillSA(el, w){
+  el.textContent = "";
+  [["Синоним", w.sy], ["Антоним", w.an]].forEach(([k, v]) => { if (!v) return; const p = document.createElement("p"), b = document.createElement("b"); b.textContent = v; p.append(k + ": ", b); el.append(p); });
+  el.hidden = !w.sy && !w.an;
+}
 function hintFor(w){
   const t = w.es.split(" / ")[0].replace(/^[¿¡]/, "").replace(ART, "");
   return "Подсказка: слово начинается на «" + t[0] + "», букв: " + t.replace(/[^a-záéíóúüñ]/gi, "").length + ".";
@@ -545,6 +551,7 @@ function ask(){
   $("kind").textContent = KIND[cur.p] + (hard ? " · трудное слово" : "");
   $("qRu").textContent = cur.ru;
   $("qSent").textContent = cur.xr;
+  fillSA($("qSA"), cur);
   $("qHint").hidden = !hard; if (hard) $("qHint").textContent = hintFor(cur);
   $("ans").value = ""; $("live").textContent = "";
   try { $("ans").focus({preventScroll:true}); } catch(e){ $("ans").focus(); }
@@ -668,9 +675,7 @@ function reveal(r, raw, gaveUp){
     $("forms").innerHTML = ""; $("forms").hidden = !any;
     if (any) w.f.forEach((f, i) => { const a = document.createElement("span"), b = document.createElement("b"); a.textContent = PRON[i]; b.textContent = f; if (irr[i]) b.className = "irr"; $("forms").append(a, b); });
   } else fb.hidden = true;
-  const sa = $("aSA"); sa.textContent = "";
-  [["Синоним", w.sy], ["Антоним", w.an]].forEach(([k, v]) => { if (!v) return; const p = document.createElement("p"), b = document.createElement("b"); b.textContent = v; p.append(k + ": ", b); sa.append(p); });
-  sa.hidden = !w.sy && !w.an;
+  fillSA($("aSA"), w);
   const notes = [r.note, w.n].filter(Boolean);
   $("aNote").hidden = !notes.length; $("aNote").textContent = notes.join(" · ");
   $("override").hidden = r.s === "ok" || r.s === "intro" || gaveUp || !raw.trim();
