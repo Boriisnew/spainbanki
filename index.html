@@ -258,7 +258,7 @@ const SUP = [35, 70, 140];
 const FIRST_DAY_NEW = 20, MAX_DUE = 80;
 /* не больше 60 повторов за одно занятие: длинные занятия утомляют, остальные слова — в следующий раз (самые старые первыми) */
 const MAX_SESSION = 60;
-const JARS = [["Новые","ещё не учили"],["1 день","повтор через день"],["3 дня","повтор через 3 дня"],["7 дней","повтор через неделю"],["16+ дней","закреплённые"]];
+const JARS = [["Новые","ещё не учили"],["1 день","повтор через день"],["3 дня","повтор через 3 дня"],["7 дней","повтор через неделю"],["16 дней","последняя проверка"]];
 const KIND = {m:"существительное, м. р.",f:"существительное, ж. р.",mf:"существительное",pl:"существительное, мн. ч.",a:"прилагательное",v:"глагол",p:"фраза",d:"наречие / связка",n:"числительное"};
 const PRON = ["yo","tú","él / ella","nosotros","vosotros","ellos"];
 const $ = id => document.getElementById(id);
@@ -281,7 +281,7 @@ function normP(p){
   for (const [k, v] of Object.entries(o.w || {})) {
     if (Array.isArray(v)) w[k] = {b:v[0], d:v[1], e:0, l:0, v:0};
     else w[k] = Object.assign({e:0, l:0, v:0}, v);
-    w[k].b = Math.max(2, Math.min(5, +w[k].b || 2));
+    w[k].b = Math.max(2, Math.min(6, +w[k].b || 2));  /* 6 — выучено навсегда, вне банок */
   }
   o.w = w; o.h = o.h || {}; o.nt = o.nt || [];
   if (!o.sk && Array.isArray(o.s) && o.s[1]) { o.sd = o.s[0]; o.sk = o.s[1]; }
@@ -298,14 +298,14 @@ let tgName = "";
 cloud = !!CS;
 const csSet = (k, v) => new Promise((res, rej) => CS.setItem(k, v, e => e ? rej(e) : res()));
 const csGet = keys => new Promise((res, rej) => CS.getItems(keys, (e, v) => e ? rej(e) : res(v || {})));
-const pack = p => JSON.stringify({d:p.d, nt:p.nt, t:p.t, n:p.n, m:p.m, np:p.np, ae:p.ae, sk:p.sk, sd:p.sd, msg:p.msg, un:p.un,
+const pack = p => JSON.stringify({d:p.d, nt:p.nt, t:p.t, n:p.n, m:p.m, np:p.np, ae:p.ae, sk:p.sk, sd:p.sd, msg:p.msg, un:p.un, c5:p.c5,
   h:Object.entries(p.h).map(([k, v]) => k + ":" + v[0] + ":" + v[1]).join(","),
   w:Object.entries(p.w).map(([k, v]) => [k, v.b, v.d, v.e, v.l, v.v].join(".")).join(",")});
 function unpack(s){
   const o = JSON.parse(s), w = {}, h = {};
   (o.w || "").split(",").forEach(x => { const a = x.split("."); if (a.length >= 3) w[a[0]] = {b:+a[1], d:+a[2], e:+(a[3] || 0), l:+(a[4] || 0), v:+(a[5] || 0)}; });
   (o.h || "").split(",").forEach(x => { const a = x.split(":"); if (a.length === 3) h[a[0]] = [+a[1], +a[2]]; });
-  return normP({w, h, d:o.d, nt:o.nt, t:o.t, n:o.n, m:o.m, np:o.np, ae:o.ae, sk:o.sk, sd:o.sd, msg:o.msg, un:o.un});
+  return normP({w, h, d:o.d, nt:o.nt, t:o.t, n:o.n, m:o.m, np:o.np, ae:o.ae, sk:o.sk, sd:o.sd, msg:o.msg, un:o.un, c5:o.c5});
 }
 let saveTimer = null, saving = false, dirty = false;
 function save(){
@@ -330,7 +330,7 @@ function showStatus(){
     : "Прогресс сохраняется на этом устройстве (в этом браузере).";
 }
 function loadPlayer(k){
-  who = k; P = lsGet(k);
+  who = k; P = lsGet(k); clear5();
   render(); syncRemote(k);
 }
 async function syncRemote(k){
@@ -341,21 +341,27 @@ async function syncRemote(k){
     const keys = []; for (let i = 0; i < n; i++) keys.push(k + "_" + i);
     const vals = await csGet(keys), remote = unpack(keys.map(x => vals[x] || "").join(""));
     if (who !== k) return;
-    if (remote.t > (P.t || 0) && !queue.length && $("study").hidden) { P = remote; lsSet(k, P); if (!$("home").hidden) render(); }
+    if (remote.t > (P.t || 0) && !queue.length && $("study").hidden) { P = remote; lsSet(k, P); clear5(); if (!$("home").hidden) render(); }
     else if ((P.t || 0) > remote.t) { dirty = true; flush(); }
   } catch(e){}
 }
 
+/* Разовая очистка: Борис выучил все слова банки 5 — они уходят из банок навсегда (b = 6) */
+function clear5(){
+  if (who !== "boris" || !P || P.c5) return;
+  for (const r of Object.values(P.w)) if (r.b === 5) { r.b = 6; r.v = 0; r.d = 0; }
+  P.c5 = 1; save();
+}
 /* ---------- банки, история, подстройка под личный темп ---------- */
 const boxOf = id => P.w[id] ? P.w[id].b : 1;
-function counts(){ const c = [0,0,0,0,0,0]; WORDS.forEach(w => c[boxOf(w.i)]++); return c; }
+function counts(){ const c = [0,0,0,0,0,0,0]; WORDS.forEach(w => c[boxOf(w.i)]++); return c; }
 function hash(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function fresh(n){
   const taken = new Set(P.nt);
   return WORDS.filter(w => !P.w[w.i] && !taken.has(w.i))
     .sort((a, b) => a.l - b.l || hash(who + a.i) - hash(who + b.i)).slice(0, n).map(w => w.i);
 }
-function dueReviews(){ const t = today(); return Object.keys(P.w).map(Number).filter(id => BY[id] && P.w[id].d <= t); }
+function dueReviews(){ const t = today(); return Object.keys(P.w).map(Number).filter(id => BY[id] && P.w[id].b < 6 && P.w[id].d <= t); }
 /* через сколько дней повторять слово в этой банке: личный множитель и «трудное слово» (3+ ошибок) ×0,7 */
 function ivlDays(rec, box){
   let base = IV[box];
@@ -459,7 +465,7 @@ function render(){
   const nw = pn === null ? (block ? 0 : Math.min(firstEver && !P.un ? FIRST_DAY_NEW : nowN, c[1])) : pn.length;
   let txt;
   if (rev + nw === 0) {
-    const next = Object.values(P.w).map(v => v.d).filter(d => d > t).sort((a, b) => a - b)[0];
+    const next = Object.values(P.w).filter(v => v.b < 6).map(v => v.d).filter(d => d > t).sort((a, b) => a - b)[0];
     txt = "На сегодня всё сделано." + (next ? " Следующее повторение — " + dn(next - t) + "." : "");
   } else {
     txt = (rev ? "Повторить: " + wordsN(rev) + (rev > MAX_SESSION ? " (за одно занятие — " + MAX_SESSION + ", остальные в следующий раз)" : "") + ". " : "") + (nw ? "Новых: " + wordsN(nw) + (rev >= MAX_SESSION ? " — после повторов" : "") + "." : "");
@@ -470,6 +476,7 @@ function render(){
   const msg = pre ? pre.msg.join(" ") : P.msg;
   $("msg").hidden = !msg; $("msg").textContent = msg || "";
   const a = acc7(), lines = [];
+  if (c[6]) lines.push("Выучено навсегда: " + wordsN(c[6]) + ".");
   if (a.n) lines.push("За 7 дней верно с 1-й попытки: " + Math.round(a.p * 100) + " % (повторов: " + a.n + ").");
   const sn = (P.sk && P.sd >= t - 1) ? P.sk : 0;
   $("streak").hidden = !sn;
@@ -628,9 +635,11 @@ function apply(st){
     const first = s.first === null, prev = r.b;
     if (first) {
       s.first = st; snap.hist = addHist(st === "ok");
-      if (st === "ok") promote(id, r.d < t ? (t - r.d) + ivlDays(r, r.b) : 0); else if (st === "near") hold(id); else demote(id, r.l ? 2 : 1);
+      if (st === "ok" && prev === 5) { r.b = 6; r.v = 0; r.l = 0; r.d = 0; }
+      else if (st === "ok") promote(id, r.d < t ? (t - r.d) + ivlDays(r, r.b) : 0); else if (st === "near") hold(id); else demote(id, r.l ? 2 : 1);
       const q = P.w[id], k = q.d - t;
-      if (st === "ok") move = (prev === 5 ? "Закреплено. " : "В банку " + q.b + ". ") + "Повтор " + dn(k) + ".";
+      if (st === "ok" && prev === 5) move = "Выучено навсегда! Слово ушло из банок.";
+      else if (st === "ok") move = "В банку " + q.b + ". Повтор " + dn(k) + ".";
       else if (st === "near") move = "Банка " + q.b + " не меняется. Повтор " + dn(k) + ". Спрошу ещё раз в конце.";
       else move = (q.b === prev ? "Остаётся в банке " + q.b + ". " : "Назад в банку " + q.b + ". ") + "Повтор " + dn(k) + ". Спрошу ещё раз через несколько слов.";
     } else move = st === "ok" ? "Теперь верно." : st === "near" ? "Почти верно, идём дальше." : "Спрошу ещё раз через несколько слов.";
