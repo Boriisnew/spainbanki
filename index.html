@@ -330,27 +330,31 @@ function showStatus(){
     : "Прогресс сохраняется на этом устройстве (в этом браузере).";
 }
 function loadPlayer(k){
-  who = k; P = lsGet(k); clear5();
+  who = k; P = lsGet(k); if (!cloud) clear5();
   render(); syncRemote(k);
 }
 async function syncRemote(k){
   if (!cloud) return;
   try {
     const n = +((await csGet([k + "_n"]))[k + "_n"] || 0);
-    if (!n) { if (P.t) { dirty = true; flush(); } return; }
+    if (!n) { if (P.t) { dirty = true; flush(); } if (clear5() && !$("home").hidden) render(); return; }
     const keys = []; for (let i = 0; i < n; i++) keys.push(k + "_" + i);
     const vals = await csGet(keys), remote = unpack(keys.map(x => vals[x] || "").join(""));
     if (who !== k) return;
-    if (remote.t > (P.t || 0) && !queue.length && $("study").hidden) { P = remote; lsSet(k, P); clear5(); if (!$("home").hidden) render(); }
+    if (remote.t > (P.t || 0) && !queue.length && $("study").hidden) { P = remote; lsSet(k, P); if (!$("home").hidden) render(); }
     else if ((P.t || 0) > remote.t) { dirty = true; flush(); }
+    if (clear5() && !$("home").hidden) render();
   } catch(e){}
 }
 
 /* Разовая очистка: Борис выучил все слова банки 5 — они уходят из банок навсегда (b = 6) */
+/* в Телеграме у каждого свой аккаунт (игрок "me"), поэтому Бориса узнаём по имени в Телеграме.
+   Запускается только после сверки с облаком и только если слова уже есть — чтобы не затереть прогресс пустым. */
+function isBoris(){ return who === "boris" || (who === "me" && /^(boris|борис)$/i.test(tgName.trim())); }
 function clear5(){
-  if (who !== "boris" || !P || P.c5) return;
+  if (!P || P.c5 || !isBoris() || !Object.keys(P.w).length) return false;
   for (const r of Object.values(P.w)) if (r.b === 5) { r.b = 6; r.v = 0; r.d = 0; }
-  P.c5 = 1; save();
+  P.c5 = 1; save(); return true;
 }
 /* ---------- банки, история, подстройка под личный темп ---------- */
 const boxOf = id => P.w[id] ? P.w[id].b : 1;
